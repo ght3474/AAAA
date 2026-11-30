@@ -44,3 +44,16 @@ def test_existing_database_stamp_preserves_data(tmp_path):
     with engine.connect() as c:
         assert c.execute(sa.select(users.c.username)).scalar_one() == 'legacy'
     engine.dispose()
+
+def test_upgrade_from_revision_two_preserves_session(tmp_path):
+    path = tmp_path / 'revision2.db'
+    alembic(path, 'upgrade', '0002_auth_sessions')
+    engine = sa.create_engine(f'sqlite:///{path}')
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO users (id, username, password_hash, role, active) VALUES (1, 'old', 'hash', 'admin', 1)"))
+        c.execute(sa.text("INSERT INTO auth_sessions (id, user_id, refresh_hash, expires_at, revoked) VALUES ('s1', 1, 'hash', 2000000000, 0)"))
+    alembic(path, 'upgrade', 'head')
+    with engine.connect() as c:
+        assert c.execute(sa.text('SELECT refresh_hash FROM auth_sessions WHERE id = :id'), {'id':'s1'}).scalar_one() == 'hash'
+        assert c.execute(sa.text('SELECT count(*) FROM used_refresh_tokens')).scalar_one() == 0
+    engine.dispose()

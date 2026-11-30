@@ -56,9 +56,57 @@ def test_refresh_rotation_logout_and_session_isolation():
     response = client.post('/api/v1/auth/refresh', json={'refresh_token': first['refresh_token']})
     assert response.status_code == 200
     rotated = response.json()
-    assert client.post('/api/v1/auth/refresh', json={'refresh_token': first['refresh_token']}).status_code == 401
     assert client.get('/api/v1/auth/me', headers=old_access).status_code == 200
-    assert client.post('/api/v1/auth/logout', json={'refresh_token': rotated['refresh_token']}).status_code == 204
+    assert client.post('/api/v1/auth/refresh', json={'refresh_token': first['refresh_token']}).status_code == 401
+    # Replay revokes the affected session, including already-issued access tokens.
     assert client.get('/api/v1/auth/me', headers=old_access).status_code == 401
     assert client.post('/api/v1/auth/refresh', json={'refresh_token': rotated['refresh_token']}).status_code == 401
     assert client.get('/api/v1/auth/me', headers={'Authorization':'Bearer ' + second['access_token']}).status_code == 200
+
+
+def test_logout_invalidates_session():
+    tokens = client.post('/api/v1/auth/login', json={'username':'admin','password':'admin-password-123'}).json()
+    headers = {'Authorization': 'Bearer ' + tokens['access_token']}
+    assert client.post('/api/v1/auth/logout', json={'refresh_token': tokens['refresh_token']}).status_code == 204
+    assert client.get('/api/v1/auth/me', headers=headers).status_code == 401
+    assert client.post('/api/v1/auth/refresh', json={'refresh_token': tokens['refresh_token']}).status_code == 401
+
+def test_replay_of_older_generation_and_unknown_token():
+    tokens = client.post('/api/v1/auth/login', json={'username':'admin','password':'admin-password-123'}).json()
+    first = tokens['refresh_token']
+    next_tokens = client.post('/api/v1/auth/refresh', json={'refresh_token': first}).json()
+    last_tokens = client.post('/api/v1/auth/refresh', json={'refresh_token': next_tokens['refresh_token']}).json()
+    assert client.post('/api/v1/auth/refresh', json={'refresh_token': 'x'*64}).status_code == 401
+    assert client.get('/api/v1/auth/me', headers={'Authorization':'Bearer '+last_tokens['access_token']}).status_code == 200
+    assert client.post('/api/v1/auth/refresh', json={'refresh_token': first}).status_code == 401
+    assert client.get('/api/v1/auth/me', headers={'Authorization':'Bearer '+last_tokens['access_token']}).status_code == 401
+
+def test_user_session_management_is_scoped():
+    a = client.post('/api/v1/auth/login', json={'username':'admin','password':'admin-password-123'}).json()
+    b = client.post('/api/v1/auth/login', json={'username':'analyst','password':'analyst-password-123'}).json()
+    ah = {'Authorization':'Bearer '+a['access_token']}
+    bh = {'Authorization':'Bearer '+b['access_token']}
+    analyst_sessions = client.get('/api/v1/auth/sessions', headers=bh).json()
+    import jwt
+    from backend.app.core.security import SECRET
+    target = jwt.decode(b['access_token'], SECRET, algorithms=['HS256'])['sid']
+    assert target in [s['id'] for s in analyst_sessions]
+    assert client.delete('/api/v1/auth/sessions/'+target, headers=ah).status_code == 404
+    assert client.get('/api/v1/auth/me', headers=bh).status_code == 200
+    assert client.delete('/api/v1/auth/sessions/'+target, headers=bh).status_code == 204
+    assert client.get('/api/v1/auth/me', headers=bh).status_code == 401
+    assert client.post('/api/v1/auth/refresh', json={'refresh_token':b['refresh_token']}).status_code == 401
+
+def test_concurrent_refresh_replay_revokes_family():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    tokens = client.post('/api/v1/auth/login', json={'username':'admin','password':'admin-password-123'}).json()
+    barrier = Barrier(2)
+    def refresh():
+        barrier.wait(timeout=5)
+        return client.post('/api/v1/auth/refresh', json={'refresh_token': tokens['refresh_token']})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: refresh(), range(2)))
+    assert sorted(r.status_code for r in outcomes) == [200, 401]
+    winner = next(r.json() for r in outcomes if r.status_code == 200)
+    assert client.get('/api/v1/auth/me', headers={'Authorization':'Bearer ' + winner['access_token']}).status_code == 401

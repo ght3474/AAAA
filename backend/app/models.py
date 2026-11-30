@@ -17,3 +17,8 @@ class AuthSession(Base):
     refresh_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[int] = mapped_column(BigInteger())
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+class UsedRefreshToken(Base):
+    __tablename__ = 'used_refresh_tokens'
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey('auth_sessions.id', ondelete='CASCADE'), index=True)

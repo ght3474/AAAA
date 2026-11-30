@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.app.core.database import db
 from backend.app.core.security import DUMMY_HASH, SECRET, admin, current_user, passwords
-from backend.app.models import AuthSession, User
+from backend.app.models import AuthSession, UsedRefreshToken, User
 
 router = APIRouter()
 
@@ -51,27 +51,40 @@ def issue_tokens(user_id: int, session_id: str, refresh: str):
     token = jwt.encode({'sub': str(user_id), 'sid': session_id, 'iat': now, 'exp': now + timedelta(minutes=30)}, SECRET, algorithm='HS256')
     return {'access_token': token, 'refresh_token': refresh, 'token_type': 'bearer', 'expires_in': 1800}
 
+def reject_refresh_replay(session: Session, old_hash: str):
+    """Revoke only the family which previously consumed this token, if known."""
+    used = session.get(UsedRefreshToken, old_hash)
+    if used:
+        session.execute(update(AuthSession).where(AuthSession.id == used.session_id).values(revoked=True))
+        session.commit()
+    raise HTTPException(status_code=401, detail='Invalid or expired refresh token')
+
 @router.post('/auth/refresh')
 def refresh_token(body: RefreshRequest, session: Session = Depends(db)):
     old_hash = hash_refresh(body.refresh_token)
     login_session = session.scalar(select(AuthSession).where(AuthSession.refresh_hash == old_hash))
     now = int(time.time())
-    if not login_session or login_session.revoked or login_session.expires_at <= now:
+    if not login_session:
+        reject_refresh_replay(session, old_hash)
+    if login_session.revoked or login_session.expires_at <= now:
         raise HTTPException(status_code=401, detail='Invalid or expired refresh token')
     user = session.get(User, login_session.user_id)
     if not user or not user.active:
         raise HTTPException(status_code=401, detail='Invalid or expired refresh token')
     new_refresh = secrets.token_urlsafe(48)
-    # Atomic compare-and-swap prevents two concurrent uses of the same refresh token.
+    session_id, user_id = login_session.id, user.id
+    # The compare-and-swap and historical hash are committed in one transaction.
     result = session.execute(update(AuthSession).where(
-        AuthSession.id == login_session.id, AuthSession.refresh_hash == old_hash,
+        AuthSession.id == session_id, AuthSession.refresh_hash == old_hash,
         AuthSession.revoked.is_(False), AuthSession.expires_at > now
     ).values(refresh_hash=hash_refresh(new_refresh)))
     if result.rowcount != 1:
         session.rollback()
-        raise HTTPException(status_code=401, detail='Invalid or expired refresh token')
+        # A competing rotation may have committed while this request waited.
+        reject_refresh_replay(session, old_hash)
+    session.add(UsedRefreshToken(token_hash=old_hash, session_id=session_id))
     session.commit()
-    return issue_tokens(user.id, login_session.id, new_refresh)
+    return issue_tokens(user_id, session_id, new_refresh)
 
 @router.post('/auth/logout', status_code=204)
 def logout(body: RefreshRequest, session: Session = Depends(db)):
@@ -79,6 +92,20 @@ def logout(body: RefreshRequest, session: Session = Depends(db)):
     session.execute(update(AuthSession).where(AuthSession.refresh_hash == hash_refresh(body.refresh_token)).values(revoked=True))
     session.commit()
 
+
+@router.get('/auth/sessions')
+def list_sessions(user: User = Depends(current_user), session: Session = Depends(db)):
+    """List only the authenticated user's sessions; no credentials are returned."""
+    sessions = session.scalars(select(AuthSession).where(AuthSession.user_id == user.id).order_by(AuthSession.expires_at.desc()).limit(100)).all()
+    return [{'id': item.id, 'expires_at': item.expires_at, 'revoked': item.revoked} for item in sessions]
+
+@router.delete('/auth/sessions/{session_id}', status_code=204)
+def revoke_session(session_id: str, user: User = Depends(current_user), session: Session = Depends(db)):
+    result = session.execute(update(AuthSession).where(AuthSession.id == session_id, AuthSession.user_id == user.id).values(revoked=True))
+    if result.rowcount != 1:
+        session.rollback()
+        raise HTTPException(status_code=404, detail='Session not found')
+    session.commit()
 
 @router.get('/auth/me')
 def me(user: User = Depends(current_user)):

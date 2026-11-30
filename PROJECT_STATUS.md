@@ -36,3 +36,12 @@
 - Tests: ۶ تست SQLite شامل چرخش، رد refresh قدیمی، logout، قطع access و استقلال نشست‌ها؛ تست رقابت واقعی و PostgreSQL انجام نشده است.
 - Known Issues: rate limiting، تشخیص بازپخش و ابطال خانواده نشست، بازیابی رمز، مدیریت دستگاه، ذخیره امن و lifecycle نشست در کلاینت، audit و RBAC دانه‌ریز وجود ندارند. نشست‌های منقضی هنوز پاک‌سازی خودکار ندارند.
 - Acceptance Results: Not Accepted؛ محصول نهایی و آماده استقرار نیست.
+
+## بررسی جدید و ادامه فاز صفر — 2026-11-30
+- فهرست، شدت و برنامه اصلاح: `docs/PHASE_ZERO_REVIEW.md`.
+- **Implemented and Tested (فقط SQLite):** تاریخچه هش refreshهای مصرف‌شده، ابطال خانواده نشست پس از replay، نمایش و ابطال نشست‌های متعلق به کاربر، حفظ نشست قبلی در migration؛ تست هم‌زمان دو refresh روی SQLite.
+- **Implemented but Not Fully Tested:** migration شماره 0003 و مدیریت نشست سمت سرور در PostgreSQL، شرایط شبکه و محیط چندفرآیندی آزمایش نشده‌اند. سابقه توکن‌های چرخیده قبل از migration قابل بازیابی نیست؛ برای پوشش آن باید نشست‌های قدیمی با هماهنگی ابطال شوند.
+- **Not Implemented:** rate limiting مشترک، security audit، RBAC سه‌نقشی و مجوزهای ریزدانه، تغییر/بازیابی رمز، غیرفعال‌سازی مدیریتی، پاک‌سازی نشست، مدیریت دستگاه، API client و مدیریت نشست Desktop، داشبورد واقعی، آزمون PostgreSQL و Windows.
+- تغییرات: `models.py`, `routes.py`, migration 0003، تست‌ها، README و گزارش. APIهای جدید: GET/DELETE `/api/v1/auth/sessions`. داده کاربران حفظ می‌شود و migration افزایشی است.
+- تست: ۱۱ تست موفق SQLite، یک هشدار deprecation؛ pip check موفق. PostgreSQL و Windows در این محیط موجود نیستند. هیچ تست بازیابی واقعی، تست امنیتی مستقل یا تست بار ۱۰ کاربر انجام نشده است.
+- **نتیجه پذیرش: Not Accepted / In Progress.** تا رفع موارد فوق و آزمون‌ها به فاز یک وارد نشوید.
