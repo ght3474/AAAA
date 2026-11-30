@@ -1,12 +1,12 @@
 import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
-from backend.app.core.database import Base
+from backend.app.core.database import Base, DATABASE_URL
 import backend.app.models  # register models
 
 config = context.config
 # ConfigParser treats percent as interpolation; escape encoded credentials.
-config.set_main_option('sqlalchemy.url', os.getenv('DATABASE_URL', 'sqlite:///./novin.db').replace('%', '%%'))
+config.set_main_option('sqlalchemy.url', DATABASE_URL.replace('%', '%%'))
 target_metadata = Base.metadata
 
 def run_migrations_offline():

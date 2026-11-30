@@ -45,3 +45,15 @@
 - تغییرات: `models.py`, `routes.py`, migration 0003، تست‌ها، README و گزارش. APIهای جدید: GET/DELETE `/api/v1/auth/sessions`. داده کاربران حفظ می‌شود و migration افزایشی است.
 - تست: ۱۱ تست موفق SQLite، یک هشدار deprecation؛ pip check موفق. PostgreSQL و Windows در این محیط موجود نیستند. هیچ تست بازیابی واقعی، تست امنیتی مستقل یا تست بار ۱۰ کاربر انجام نشده است.
 - **نتیجه پذیرش: Not Accepted / In Progress.** تا رفع موارد فوق و آزمون‌ها به فاز یک وارد نشوید.
+
+## گزارش اجرای نسخه ۳ — 2026-11-30
+- **فاز صفر: Not Accepted / In Progress**. توسعه فازهای محصول آغاز نشده است.
+- خط پایه: محیط مجازی موجود نبود؛ پس از ساخت venv تازه در Python 3.11.2 و نصب `requirements.txt`، ۱۱ تست موفق با یک هشدار deprecation. گزارش قبلی Python 3.13 بررسی نشده و عدم نصب pwdlib در آن محیط قابل تأیید یا رد نیست.
+- **Implemented and Tested (SQLite):** جداسازی دیتابیس API برای هر تست؛ اجرای مستقل و با ترتیب تغییر یافته؛ محدودیت PostgreSQL هنگام تنظیم `NOVIN_ENV=production`؛ محافظ Bootstrap با کلید یکتا در تراکنش؛ پاک‌سازی دستی نشست و تاریخچه فقط پس از انقضا. هم‌زمانی Bootstrap با دو رشته SQLite تست شد، نه چند فرایند یا PostgreSQL.
+- **Implemented but Not Fully Tested:** فایل `requirements-lock.txt` از محیط Linux/Python 3.11 استخراج و در venv تازه نصب شد؛ ۱۵ تست موفق، `pip check` موفق، یک هشدار deprecation. lock بدون hash است و PySide6/Windows و Python 3.13 را پوشش نمی‌دهد. پاک‌سازی زمان‌بندی داخلی ندارد و باید توسط scheduler خارجی اجرا و پایش شود. Bootstrap برای PostgreSQL آزمایش نشده است.
+- **Not Implemented:** rate limiting اشتراکی، security audit، RBAC ریزدانه، تغییر/بازیابی رمز، فعال‌سازی مدیریتی کاربر، مدیریت دستگاه، API client و session Desktop، scheduler و داشبورد واقعی.
+- **Blocked by External Dependency:** آزمون PostgreSQL، Redis و Backup/Restore PostgreSQL (ابزار/سرویس‌های لازم در این محیط یافت نشدند)؛ تست UI و نصب Windows (محیط Windows در دسترس نیست).
+- تغییرات دیتابیس: migration افزایشی `0004_bootstrap_guard`؛ جداول موجود حذف یا تغییر داده نشده‌اند. API جدیدی اضافه نشده است.
+- فایل‌های اصلی تغییرکرده: `tests/test_api.py`, `tests/conftest.py`, `tests/test_phase_zero.py`, `backend/bootstrap.py`, `backend/app/core/database.py`, `backend/app/models.py`, `backend/app/services/session_cleanup.py`, `migrations/env.py`, `migrations/versions/0004_bootstrap_guard.py`, `requirements-lock.txt`, `README.md` و مستندات وضعیت/تصمیمات.
+- تست ناموفق: پیش از ساخت محیط مجازی فرمان `.venv/bin/python` وجود نداشت؛ بعد از نصب هیچ تست اجرایی شکست نخورد. آزمایش واقعی PostgreSQL، رقابت چندفرایندی، Windows، rate limit، امنیت مستقل، Backup/Restore و بار انجام نشده‌اند. امنیت و محصول برای استفاده عملیاتی تأیید نشده‌اند.
+- قدم بعد: rate limiting مشترک و ثبت رویداد، RBAC، چرخه عمر کاربر و Desktop؛ سپس آزمایش PostgreSQL واقعی و Restore و احراز تمام معیارهای فاز صفر.

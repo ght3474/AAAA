@@ -22,3 +22,8 @@ class UsedRefreshToken(Base):
     __tablename__ = 'used_refresh_tokens'
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     session_id: Mapped[str] = mapped_column(ForeignKey('auth_sessions.id', ondelete='CASCADE'), index=True)
+
+class BootstrapGuard(Base):
+    """Singleton inserted in the same transaction as the first administrator."""
+    __tablename__ = 'bootstrap_guard'
+    id: Mapped[int] = mapped_column(primary_key=True)
