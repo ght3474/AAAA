@@ -165,3 +165,95 @@ def test_desktop_api_client_against_backend(client):
     assert api.brands()['total'] == 1
     api.logout()
     assert api.access_token is None
+
+def test_rate_limit_shared_redis_and_fail_closed(client):
+    import os
+    import uuid
+    import pytest
+    from concurrent.futures import ThreadPoolExecutor
+    from fastapi import HTTPException
+    from backend.app.main import app
+    from backend.app.core.rate_limit import RedisRateLimiter, get_rate_limiter
+    url = os.getenv('NOVIN_TEST_REDIS_URL')
+    if not url:
+        pytest.skip('Set NOVIN_TEST_REDIS_URL to an isolated Redis for integration test')
+    prefix = 'novin:test:' + uuid.uuid4().hex
+    first = RedisRateLimiter(url, prefix=prefix, login_user=2)
+    second = RedisRateLimiter(url, prefix=prefix, login_user=2)
+    try:
+        # Separate limiter instances share state through the same Redis server.
+        def consume(limiter):
+            try:
+                limiter.consume('login_user', 'same-user')
+                return 200
+            except HTTPException as exc:
+                return exc.status_code
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            outcomes = list(pool.map(consume, [first, second] * 4))
+        assert outcomes.count(200) == 2 and outcomes.count(429) == 6
+        app.dependency_overrides[get_rate_limiter] = lambda: RedisRateLimiter(url, prefix=prefix, login_user=1)
+        assert client.get('/api/v1/ready').json() == {'database':'ok', 'redis_rate_limiter':'ok'}
+        assert client.post('/api/v1/auth/login', json={'username':'admin', 'password':'wrong'}).status_code == 401
+        limited = client.post('/auth/login', json={'username':'admin', 'password':'wrong'})
+        assert limited.status_code == 429 and int(limited.headers['retry-after']) > 0
+        assert all(b'admin' not in key for key in first.redis.scan_iter(prefix + '*'))
+    finally:
+        app.dependency_overrides.pop(get_rate_limiter, None)
+        keys = list(first.redis.scan_iter(prefix + '*'))
+        if keys:
+            first.redis.delete(*keys)
+        first.redis.close()
+        second.redis.close()
+    broken = RedisRateLimiter('redis://127.0.0.1:1/0')
+    with pytest.raises(HTTPException) as exc:
+        broken.consume('refresh_ip', 'test')
+    assert exc.value.status_code == 503
+
+def test_readiness_checks_actual_dependencies(client):
+    from backend.app.core.rate_limit import RedisRateLimiter, get_rate_limiter
+    from backend.app.main import app
+    assert client.get('/api/v1/ready').json() == {'database':'ok', 'redis_rate_limiter':'disabled'}
+    app.dependency_overrides[get_rate_limiter] = lambda: RedisRateLimiter('redis://127.0.0.1:1/0')
+    try:
+        response = client.get('/api/v1/ready')
+        assert response.status_code == 503 and response.json()['detail'] == 'Dependency unavailable'
+    finally:
+        app.dependency_overrides.pop(get_rate_limiter, None)
+
+def test_rate_limit_across_processes():
+    import os
+    import subprocess
+    import sys
+    import uuid
+    import pytest
+    from redis import Redis
+    url = os.getenv('NOVIN_TEST_REDIS_URL')
+    if not url:
+        pytest.skip('Set NOVIN_TEST_REDIS_URL to an isolated Redis for integration test')
+    prefix = 'novin:test:' + uuid.uuid4().hex
+    code = '''
+import os
+from fastapi import HTTPException
+from backend.app.core.rate_limit import RedisRateLimiter
+r = RedisRateLimiter(os.environ['NOVIN_TEST_REDIS_URL'], prefix=os.environ['TEST_PREFIX'], login_user=2)
+try:
+    r.consume('login_user', 'multi-process')
+    print('allowed')
+except HTTPException as exc:
+    print(exc.status_code)
+'''
+    env = dict(os.environ, TEST_PREFIX=prefix)
+    processes = [subprocess.Popen([sys.executable, '-c', code], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(5)]
+    redis = Redis.from_url(url)
+    try:
+        results = []
+        for proc in processes:
+            out, err = proc.communicate(timeout=30)
+            assert proc.returncode == 0, err
+            results.append(out.strip())
+        assert results.count('allowed') == 2 and results.count('429') == 3
+    finally:
+        keys = list(redis.scan_iter(prefix + '*'))
+        if keys:
+            redis.delete(*keys)
+        redis.close()

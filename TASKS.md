@@ -2,7 +2,8 @@
 
 | اولویت | وظیفه | وضعیت | وابستگی / آزمون |
 |---|---|---|---|
-| بحرانی | محدودیت نرخ مشترک، ثبت امنیت، RBAC ریزدانه | Not Implemented | Redis و آزمون چندفرایندی |
+| بحرانی | محدودیت نرخ ورود و refresh با Redis | Tested | Redis محلی و چند فرآیند؛ عملیات دیگر و امنیت مستقل باقی است |
+| بحرانی | ثبت امنیت و RBAC ریزدانه | Not Started | طراحی مجوز، migration و آزمون |
 | بحرانی | PostgreSQL، migration و بازیابی عملیاتی | Blocked by External Dependency | سرویس PostgreSQL و محیط آزمایشی |
 | بالا | کلاینت و بسته‌بندی Windows | Implemented but Not Fully Tested | آزمون GUI و نصب در Windows، مدیریت نشست کامل |
 | بالا | بانک برند دستی | Implemented but Not Fully Tested | آزمون SQLite API و مهاجرت انجام شده؛ PostgreSQL و UI واقعی باقی است |

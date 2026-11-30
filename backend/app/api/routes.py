@@ -4,13 +4,15 @@ import secrets
 import time
 import uuid
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from backend.app.core.database import db
 from backend.app.core.security import DUMMY_HASH, SECRET, admin, current_user, passwords
+from backend.app.core.rate_limit import DisabledRateLimiter, get_rate_limiter
+from redis.exceptions import RedisError
 from backend.app.models import AuthSession, UsedRefreshToken, User
 
 router = APIRouter()
@@ -30,8 +32,22 @@ class CreateUser(Credentials):
 def health():
     return {'status': 'ok'}
 
+@router.get('/ready')
+def readiness(session: Session = Depends(db), limiter = Depends(get_rate_limiter)):
+    """Check the configured database and, when enabled, Redis connectivity."""
+    try:
+        session.execute(text('SELECT 1'))
+        redis_status = 'disabled'
+        if not isinstance(limiter, DisabledRateLimiter):
+            limiter.redis.ping()
+            redis_status = 'ok'
+    except (SQLAlchemyError, RedisError):
+        raise HTTPException(status_code=503, detail='Dependency unavailable')
+    return {'database': 'ok', 'redis_rate_limiter': redis_status}
+
 @router.post('/auth/login')
-def login(body: Credentials, session: Session = Depends(db)):
+def login(body: Credentials, request: Request, session: Session = Depends(db), limiter = Depends(get_rate_limiter)):
+    limiter.login(request, body.username)
     user = session.scalar(select(User).where(User.username == body.username))
     valid_password = passwords.verify(body.password, user.password_hash if user else DUMMY_HASH)
     if not user or not user.active or not valid_password:
@@ -60,7 +76,8 @@ def reject_refresh_replay(session: Session, old_hash: str):
     raise HTTPException(status_code=401, detail='Invalid or expired refresh token')
 
 @router.post('/auth/refresh')
-def refresh_token(body: RefreshRequest, session: Session = Depends(db)):
+def refresh_token(body: RefreshRequest, request: Request, session: Session = Depends(db), limiter = Depends(get_rate_limiter)):
+    limiter.refresh(request)
     old_hash = hash_refresh(body.refresh_token)
     login_session = session.scalar(select(AuthSession).where(AuthSession.refresh_hash == old_hash))
     now = int(time.time())

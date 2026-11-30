@@ -63,3 +63,9 @@ def test_production_rejects_missing_or_sqlite_database():
         result = subprocess.run([sys.executable, '-c', 'import backend.app.core.database'], env=env, capture_output=True, text=True)
         assert result.returncode != 0
         assert 'Production requires an explicit PostgreSQL' in result.stderr
+
+def test_production_requires_redis_configuration():
+    env = dict(os.environ, NOVIN_ENV='production', DATABASE_URL='postgresql+psycopg://u:p@localhost/example', REDIS_URL='')
+    result = subprocess.run([sys.executable, '-c', 'import backend.app.main'], env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert 'REDIS_URL is required in production' in result.stderr

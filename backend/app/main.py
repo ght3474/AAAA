@@ -5,6 +5,12 @@ from backend.app.core.security import SECRET, admin, bearer, current_user, passw
 from backend.app.models import User
 from backend.app.api.routes import Credentials, CreateUser, router
 from backend.app.api.brands import router as brands_router
+from backend.app.core.database import ENVIRONMENT
+from backend.app.core.rate_limit import get_rate_limiter
+
+# Validate required rate-limit configuration before serving production traffic.
+if ENVIRONMENT == 'production':
+    get_rate_limiter()
 
 app = FastAPI(title='NOVIN INTELLIGENCE API', version='0.2.0')
 app.include_router(router, prefix='/api/v1')

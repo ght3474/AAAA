@@ -1,5 +1,7 @@
 # PROJECT STATUS — NOVIN INTELLIGENCE
 
+بخش‌های قبلی گزارش تاریخی هستند؛ وضعیت جاری در آخرین بخش ثبت شده است.
+
 ## وضعیت پایه پیش از تغییر (2026-11-30)
 مخزن شامل API تک‌فایلی، bootstrap با create_all، کلاینت ورود PySide6، تست API با SQLite، مستندات و ZIP قدیمی بود. `pip check`: موفق؛ pytest: یک تست موفق و یک هشدار deprecation در Starlette/AnyIO. PostgreSQL، Docker و محیط گرافیکی Windows در این محیط در دسترس نبودند. تست فوق کارکرد PostgreSQL یا ۱۰ کاربر را اثبات نمی‌کند.
 
@@ -66,3 +68,12 @@
 - Files Changed: `backend/app/models.py`, `backend/app/api/brands.py`, `backend/app/main.py`, migration `0005_brands`, desktop API client و UI، تست‌ها و راهنماها. API و schema در `API_DOCUMENTATION.md` و migration مستند شده‌اند.
 - Tests: Python 3.11/Linux: ۲۰ موفق، یک skip GUI به دلیل نبود libGL، یک هشدار deprecation؛ `pip check` موفق. PostgreSQL، Windows، نصب‌کننده، بار و امنیت مستقل آزمون نشده‌اند.
 - Acceptance Results: فاز صفر و کل محصول **Not Accepted**. این نسخه نمونه‌ای محدود از قابلیت واقعی است و برای استفاده عملیاتی مناسب نیست.
+
+## ادامه نسخه ۵ — 2026-11-30
+- فاز صفر: **In Progress / Not Accepted**؛ سایر ماژول‌های محصول نیز آماده تحویل نیستند.
+- **Tested با محدودیت:** محدودسازی Redis برای ورود بر اساس IP و حساب و تمدید بر اساس IP؛ اسکریپت atomic، زمان انقضا و خطای 429. Redis 7.2.7 محلی از سورس در محیط آزمایش ساخته شد؛ تست اشتراک بین پنج فرآیند، API، دو نمونه limiter و قطع ارتباط Redis انجام شد. این آزمون جایگزین امنیت مستقل، Redis چندسروری، TLS و تست بار نیست.
+- **Implemented:** readiness برای اتصال DB و Redis و کنترل خطای 503؛ UI صفحه‌بندی برند اضافه شد ولی Qt و Windows اجرا نشدند.
+- **Not Started / In Progress:** RBAC کامل، امنیت جامع و audit، سیاست و بازیابی رمز، worker، مدیریت کامل نشست، بانک محصولات و رقبا، crawler، OCR/AI، بازار، گزارش، بسته نصب و backup/restore همچنان باقی‌اند.
+- **Blocked:** آزمون PostgreSQL، Windows و سرویس‌های خارجی واقعی در این محیط انجام نشده‌اند.
+- فایل‌ها: `backend/app/core/rate_limit.py`, `backend/app/api/routes.py`, `backend/app/main.py`, `desktop/main.py`, تست‌ها، dependencies و راهنماها. تغییر schema یا API کسب‌وکار در این مرحله وجود ندارد؛ `/api/v1/ready` اضافه شده است.
+- نتیجه: ۲۵ تست موفق، یک تست GUI skip به علت `libGL.so.1`، یک هشدار Starlette/AnyIO؛ آزمون SQLite و Redis محلی. پایداری Windows، PostgreSQL، نصب، بازیابی و امنیت محصول پذیرفته نیست.

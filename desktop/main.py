@@ -28,6 +28,9 @@ class Window(QWidget):
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.api = None
         self.worker = None
+        self.offset = 0
+        self.total = 0
+        self.page_size = 50
         layout = QVBoxLayout(self)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack)
@@ -54,7 +57,7 @@ class Window(QWidget):
         self.search = QLineEdit()
         self.search.setPlaceholderText('جست‌وجوی نام برند')
         self.search_button = QPushButton('جست‌وجو')
-        self.search_button.clicked.connect(self.load_brands)
+        self.search_button.clicked.connect(self.search_brands)
         search_row.addWidget(self.search)
         search_row.addWidget(self.search_button)
         page_layout.addLayout(search_row)
@@ -64,6 +67,14 @@ class Window(QWidget):
         page_layout.addWidget(self.table)
         self.count = QLabel()
         page_layout.addWidget(self.count)
+        pager = QHBoxLayout()
+        self.previous_button = QPushButton('صفحه قبل')
+        self.previous_button.clicked.connect(self.previous_page)
+        self.next_button = QPushButton('صفحه بعد')
+        self.next_button.clicked.connect(self.next_page)
+        pager.addWidget(self.previous_button)
+        pager.addWidget(self.next_button)
+        page_layout.addLayout(pager)
         create_row = QHBoxLayout()
         self.brand_name = QLineEdit()
         self.brand_name.setPlaceholderText('نام برند جدید')
@@ -113,15 +124,28 @@ class Window(QWidget):
         self.brand_name.setEnabled(profile['role'] == 'admin')
         self.stack.setCurrentIndex(1)
         self.load_brands()
+    def search_brands(self):
+        self.offset = 0
+        self.load_brands()
+    def previous_page(self):
+        self.offset = max(0, self.offset - self.page_size)
+        self.load_brands()
+    def next_page(self):
+        if self.offset + self.page_size < self.total:
+            self.offset += self.page_size
+            self.load_brands()
     def load_brands(self):
-        query = self.search.text()
-        self.request(lambda: self.api.brands(query), self.show_brands)
+        query, offset = self.search.text(), self.offset
+        self.request(lambda: self.api.brands(query, limit=self.page_size, offset=offset), self.show_brands)
     def show_brands(self, page):
         self.table.setRowCount(len(page['items']))
         for row, item in enumerate(page['items']):
             for col, value in enumerate((item['name'], item['description'])):
                 self.table.setItem(row, col, QTableWidgetItem(value))
-        self.count.setText(f"نمایش {len(page['items'])} مورد از {page['total']} مورد؛ برای محدودکردن نتایج جست‌وجو کنید.")
+        self.total = page['total']
+        self.previous_button.setEnabled(self.offset > 0)
+        self.next_button.setEnabled(self.offset + len(page['items']) < self.total)
+        self.count.setText(f"نمایش {len(page['items'])} مورد از {self.total} مورد")
     def create_brand(self):
         name = self.brand_name.text().strip()
         if not name:
@@ -130,7 +154,7 @@ class Window(QWidget):
         self.request(lambda: self.api.create_brand(name), self.created_brand)
     def created_brand(self, _):
         self.brand_name.clear()
-        self.load_brands()
+        self.search_brands()
     def refresh_session(self):
         self.request(self.api.refresh, lambda _: self.message.setText('نشست تمدید شد.'))
     def logout(self):

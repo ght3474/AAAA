@@ -36,3 +36,13 @@ def test_refresh_network_failure_is_not_retried_and_forgets_credentials():
         api.refresh()
     assert calls == ['/api/v1/auth/refresh']
     assert api.access_token is None and api.refresh_token is None
+
+def test_client_forwards_pagination():
+    def handler(request):
+        assert request.url.params['q'] == 'برند'
+        assert request.url.params['offset'] == '50'
+        assert request.url.params['limit'] == '25'
+        return httpx.Response(200, json={'items': [], 'total': 0})
+    api = ApiClient('https://example.test', transport=httpx.MockTransport(handler))
+    api.access_token = 'a'
+    assert api.brands('برند', limit=25, offset=50)['items'] == []
