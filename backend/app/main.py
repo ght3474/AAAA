@@ -4,8 +4,11 @@ from backend.app.core.database import Base, DATABASE_URL, SessionLocal, db, engi
 from backend.app.core.security import SECRET, admin, bearer, current_user, passwords
 from backend.app.models import User
 from backend.app.api.routes import Credentials, CreateUser, router
+from backend.app.api.brands import router as brands_router
 
 app = FastAPI(title='NOVIN INTELLIGENCE API', version='0.2.0')
 app.include_router(router, prefix='/api/v1')
 # Existing desktop clients continue to work while they migrate to versioned routes.
 app.include_router(router, include_in_schema=False)
+
+app.include_router(brands_router, prefix='/api/v1')

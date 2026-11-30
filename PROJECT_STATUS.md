@@ -57,3 +57,12 @@
 - فایل‌های اصلی تغییرکرده: `tests/test_api.py`, `tests/conftest.py`, `tests/test_phase_zero.py`, `backend/bootstrap.py`, `backend/app/core/database.py`, `backend/app/models.py`, `backend/app/services/session_cleanup.py`, `migrations/env.py`, `migrations/versions/0004_bootstrap_guard.py`, `requirements-lock.txt`, `README.md` و مستندات وضعیت/تصمیمات.
 - تست ناموفق: پیش از ساخت محیط مجازی فرمان `.venv/bin/python` وجود نداشت؛ بعد از نصب هیچ تست اجرایی شکست نخورد. آزمایش واقعی PostgreSQL، رقابت چندفرایندی، Windows، rate limit، امنیت مستقل، Backup/Restore و بار انجام نشده‌اند. امنیت و محصول برای استفاده عملیاتی تأیید نشده‌اند.
 - قدم بعد: rate limiting مشترک و ثبت رویداد، RBAC، چرخه عمر کاربر و Desktop؛ سپس آزمایش PostgreSQL واقعی و Restore و احراز تمام معیارهای فاز صفر.
+
+## ادامه نسخه ۴ — 2026-11-30
+- **Implemented and Tested (فقط SQLite):** API برند دستی؛ ثبت مدیر، مشاهده کاربران واردشده، جست‌وجو، صفحه‌بندی، ویرایش با optimistic locking و سابقه تغییر در همان تراکنش. migration افزایشی 0005 روی SQLite و حفظ کاربر نسخه قبل تست شد. تست کلاینت HTTP هم با MockTransport و هم با Backend واقعی FastAPI درون‌فرایندی اجرا شد؛ ارتباط شبکه‌ای واقعی آزمایش نشده است.
+- **Implemented but Not Fully Tested:** API client مستقل با ورود، تمدید و خروج در حافظه؛ جدول جست‌وجو و ثبت برند در PySide6. UI فقط ۵۰ نتیجه اول را نشان می‌دهد؛ ویرایش، تاریخچه و pagination در آن موجود نیست. نشست پس از بستن برنامه در سرور تا انقضا باقی می‌ماند. خطای Qt ناشی از نبود `libGL.so.1` مانع اجرای GUI شد؛ تست GUI با علت مشخص skip شده است. Windows آزمایش نشده است.
+- **Not Implemented:** نقش‌ها و مجوزهای کامل، rate limiting، security audit، کاربران و بازیابی رمز، شرکت/محصول/نماینده، منشأ و تأیید داده، Crawl، PDF/OCR/AI، بازار، سرنخ، وظایف، داشبورد، گزارش، نصب‌کننده، backup/restore، امنیت و تست بار. سابقه برند در سطح DB append-only نیست و داده دستی به معنی استخراج یا تأیید خودکار نیست.
+- **Blocked by External Dependency:** PostgreSQL و Redis واقعی، Windows و اتصال‌های بازار؛ تست و اتصال هیچ‌یک ادعا نمی‌شود.
+- Files Changed: `backend/app/models.py`, `backend/app/api/brands.py`, `backend/app/main.py`, migration `0005_brands`, desktop API client و UI، تست‌ها و راهنماها. API و schema در `API_DOCUMENTATION.md` و migration مستند شده‌اند.
+- Tests: Python 3.11/Linux: ۲۰ موفق، یک skip GUI به دلیل نبود libGL، یک هشدار deprecation؛ `pip check` موفق. PostgreSQL، Windows، نصب‌کننده، بار و امنیت مستقل آزمون نشده‌اند.
+- Acceptance Results: فاز صفر و کل محصول **Not Accepted**. این نسخه نمونه‌ای محدود از قابلیت واقعی است و برای استفاده عملیاتی مناسب نیست.

@@ -124,3 +124,44 @@ def test_concurrent_refresh_replay_revokes_family(client):
     assert sorted(r.status_code for r in outcomes) == [200, 401]
     winner = next(r.json() for r in outcomes if r.status_code == 200)
     assert client.get('/api/v1/auth/me', headers={'Authorization':'Bearer ' + winner['access_token']}).status_code == 401
+
+def test_brand_registry_permissions_history_pagination_and_conflict(client):
+    admin = token(client, 'admin', 'admin-password-123')
+    assert client.get('/api/v1/brands').status_code == 401
+    assert client.post('/api/v1/users', headers=admin, json={'username':'expert','password':'expert-password-123','role':'analyst'}).status_code == 201
+    analyst = token(client, 'expert', 'expert-password-123')
+    assert client.post('/api/v1/brands', headers=analyst, json={'name':'نام'}).status_code == 403
+    assert client.post('/api/v1/brands', headers=admin, json={'name':'  '}).status_code == 422
+    first = client.post('/api/v1/brands', headers=admin, json={'name':' برند الف ', 'description':'اطلاعات دستی'})
+    assert first.status_code == 201
+    brand = first.json()
+    assert brand['name'] == 'برند الف' and brand['version'] == 1
+    assert client.post('/api/v1/brands', headers=admin, json={'name':'برند الف'}).status_code == 409
+    assert client.post('/api/v1/brands', headers=admin, json={'name':'برند ب'}).status_code == 201
+    page = client.get('/api/v1/brands', headers=analyst, params={'q':'برند', 'limit':1, 'offset':1}).json()
+    assert page['total'] == 2 and len(page['items']) == 1
+    assert client.get('/api/v1/brands', headers=analyst, params={'q':'%'}).json()['total'] == 0
+    assert client.put(f"/api/v1/brands/{brand['id']}", headers=analyst, json={'name':'تغییر', 'version':1}).status_code == 403
+    changed = client.put(f"/api/v1/brands/{brand['id']}", headers=admin, json={'name':'برند جدید', 'description':'اصلاح', 'version':1})
+    assert changed.status_code == 200 and changed.json()['version'] == 2
+    assert client.put(f"/api/v1/brands/{brand['id']}", headers=admin, json={'name':'بازنویسی قدیمی', 'version':1}).status_code == 409
+    history = client.get(f"/api/v1/brands/{brand['id']}/history", headers=analyst).json()
+    assert len(history) == 2 and history[0]['before']['name'] == 'برند الف'
+    assert history[0]['after']['name'] == 'برند جدید'
+    assert client.get('/api/v1/brands/99999', headers=analyst).status_code == 404
+
+def test_desktop_api_client_against_backend(client):
+    """Exercise the desktop client's protocol against the real FastAPI app in-process."""
+    import httpx
+    from desktop.api_client import ApiClient
+    def handler(request):
+        result = client.request(request.method, request.url.raw_path.decode(), content=request.content, headers=dict(request.headers))
+        return httpx.Response(result.status_code, headers=dict(result.headers), content=result.content, request=request)
+    api = ApiClient('https://novin.test', transport=httpx.MockTransport(handler))
+    assert api.login('admin', 'admin-password-123')['role'] == 'admin'
+    assert api.create_brand('برند تست')['name'] == 'برند تست'
+    assert api.brands(query='برند')['total'] == 1
+    api.refresh()
+    assert api.brands()['total'] == 1
+    api.logout()
+    assert api.access_token is None

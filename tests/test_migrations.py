@@ -57,3 +57,15 @@ def test_upgrade_from_revision_two_preserves_session(tmp_path):
         assert c.execute(sa.text('SELECT refresh_hash FROM auth_sessions WHERE id = :id'), {'id':'s1'}).scalar_one() == 'hash'
         assert c.execute(sa.text('SELECT count(*) FROM used_refresh_tokens')).scalar_one() == 0
     engine.dispose()
+
+def test_upgrade_brands_keeps_existing_users(tmp_path):
+    path = tmp_path / 'revision4.db'
+    alembic(path, 'upgrade', '0004_bootstrap_guard')
+    engine = sa.create_engine(f'sqlite:///{path}')
+    with engine.begin() as c:
+        c.execute(sa.text("INSERT INTO users (id, username, password_hash, role, active) VALUES (1, 'old', 'hash', 'admin', 1)"))
+    alembic(path, 'upgrade', 'head')
+    with engine.connect() as c:
+        assert c.execute(sa.text('SELECT username FROM users WHERE id=1')).scalar_one() == 'old'
+    assert {'brands', 'brand_changes'} <= set(sa.inspect(engine).get_table_names())
+    engine.dispose()
