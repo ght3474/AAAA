@@ -1,5 +1,6 @@
 """Minimal Windows-compatible client for the initial authentication API."""
 import sys
+from server_url import is_allowed_server_url
 import httpx
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QApplication, QFormLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget, QLabel
@@ -43,7 +44,7 @@ class Window(QWidget):
         self.resize(450, 240)
     def login(self):
         url = self.server.text().strip()
-        if not (url.startswith('https://') or url.startswith('http://127.0.0.1:') or url.startswith('http://localhost:')):
+        if not is_allowed_server_url(url):
             self.message.setText('برای ارتباط با سرور از HTTPS استفاده کنید.')
             return
         self.button.setEnabled(False)

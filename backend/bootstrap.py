@@ -1,10 +1,9 @@
-"""Initialize the development database and create the first administrator."""
+"""Create the first administrator after applying Alembic migrations."""
 import getpass
 from sqlalchemy import select
 from backend.app.main import Base, User, engine, passwords, SessionLocal
 
 def main():
-    Base.metadata.create_all(engine)
     username = input('Administrator username: ').strip()
     password = getpass.getpass('Administrator password (at least 12 characters): ')
     if not username or len(username) > 80 or len(password) < 12 or len(password) > 128:
